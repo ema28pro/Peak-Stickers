@@ -38,58 +38,58 @@ public partial class Plugin : BaseUnityPlugin
         Instance = this;
 
         OutputDirectoryConfig = Config.Bind(
-            "1. Salida",
+            "1. Output",
             "OutputDirectory",
             string.Empty,
-            "Carpeta donde se guardan los stickers PNG. Vacío = Mis Imágenes/PEAK Stickers");
+            "Folder where PNG stickers are saved. Empty = Pictures/PEAK Stickers");
 
         OpenFolderConfig = Config.Bind(
-            "1. Salida",
+            "1. Output",
             "OpenFolderWhenDone",
             false,
-            "Abrir la carpeta de salida cuando termine de generar");
+            "Open output folder when done generating");
 
         ResolutionConfig = Config.Bind(
             "2. Stickers",
             "Resolution",
             1024,
-            "Tamaño de cada sticker en píxeles (512, 1024 o 2048)");
+            "Size of each sticker in pixels (512, 1024 or 2048)");
 
         BorderWidthConfig = Config.Bind(
             "2. Stickers",
             "BorderWidth",
             12,
-            "Grosor del borde blanco en píxeles (0 = sin línea). Se puede cambiar con el slider de la interfaz");
+            "White border thickness in pixels (0 = no line). Can be changed with the UI slider");
 
         RoundnessConfig = Config.Bind(
             "2. Stickers",
             "Roundness",
             14,
-            "Redondeo del borde estilo pegatina (0-64): rellena huequitos y suaviza detalles pequeños de la silueta");
+            "Sticker-style border roundness (0-64): fills small gaps and smooths silhouette details");
 
         AutoCropConfig = Config.Bind(
             "2. Stickers",
             "AutoCrop",
             true,
-            "Recortar cada imagen a la caja del personaje y ajustarla al tamaño del sticker");
+            "Crop each image to the character's bounding box and fit it to sticker size");
 
         SelectedPosesConfig = Config.Bind(
             "2. Stickers",
             "SelectedPoses",
             "all",
-            "Poses a generar: all, emotes, idles o el nombre de una pose (ej. A_Scout_Emote_Wave). Se puede cambiar con el desplegable");
+            "Poses to generate: all, emotes, idles or a pose name (e.g. A_Scout_Emote_Wave). Can be changed with the dropdown");
 
         IncludeIdlesConfig = Config.Bind(
             "2. Stickers",
             "IncludeIdlePoses",
             true,
-            "Incluir también las 8 variantes de pose idle");
+            "Also include the 8 idle pose variants");
 
         SampleTimesConfig = Config.Bind(
             "3. Poses",
             "SampleTimes",
             PoseCatalog.DefaultSampleTimes,
-            "Frame de muestra (0 a 1) de cada pose. Ejemplo: BackFlip=0.45;PlayDead=0.95");
+            "Sample frame (0 to 1) of each pose. Example: BackFlip=0.45;PlayDead=0.95");
 
         Log.LogInfo($"{Name} loaded!");
     }
