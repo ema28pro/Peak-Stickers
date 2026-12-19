@@ -196,9 +196,6 @@ internal sealed class CaptureSession : IDisposable
             anim.SetBool("Emote", true);
         }
 
-        anim.Play(p.State, 0, 0f);
-        anim.Update(0.02f);
-
         if (p.IsIdle && !StateMatches(anim, p.State))
         {
             // The idle variants are not playable states in every controller:
