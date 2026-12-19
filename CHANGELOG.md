@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Fixed forward-leaning poses clipping into the camera's near plane by automatically backing up the orthographic camera based on each pose's depth bounds.
 - Fixed the pose dropdown overlapping the border thickness slider by reordering the panel and fixing popup z-order.
 - Fixed dropdown rows overflowing past the popup's rounded corners while scrolling.
 

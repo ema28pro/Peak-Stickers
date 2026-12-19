@@ -55,6 +55,7 @@ internal sealed class CaptureSession : IDisposable
     private RenderTexture? savedTarget;
     private int savedMask;
     private float savedOrtho;
+    private float savedFarClip;
     private Vector3 savedLocalPos;
     private Rect savedRect;
     private bool savedCamEnabled;
@@ -380,6 +381,7 @@ internal sealed class CaptureSession : IDisposable
             cam.backgroundColor = savedBg;
             cam.cullingMask = savedMask;
             cam.orthographicSize = savedOrtho;
+            cam.farClipPlane = savedFarClip;
             cam.rect = savedRect;
             cam.transform.localPosition = savedLocalPos;
             cam.enabled = savedCamEnabled;
@@ -461,6 +463,7 @@ internal sealed class CaptureSession : IDisposable
         savedTarget = cam.targetTexture;
         savedMask = cam.cullingMask;
         savedOrtho = cam.orthographicSize;
+        savedFarClip = cam.farClipPlane;
         savedLocalPos = cam.transform.localPosition;
         savedRect = cam.rect;
         savedCamEnabled = cam.enabled;
@@ -883,7 +886,7 @@ internal sealed class CaptureSession : IDisposable
         Vector3 up = t.up;
         Vector3 forward = t.forward;
 
-        float maxOffX = 0f, maxOffY = 0f;
+        float maxOffX = 0f, maxOffY = 0f, maxOffZ = 0f;
         for (int i = 0; i < 8; i++)
         {
             var corner = new Vector3(
@@ -893,15 +896,26 @@ internal sealed class CaptureSession : IDisposable
             var d = corner - b.center;
             maxOffX = Mathf.Max(maxOffX, Mathf.Abs(Vector3.Dot(d, right)));
             maxOffY = Mathf.Max(maxOffY, Mathf.Abs(Vector3.Dot(d, up)));
+            maxOffZ = Mathf.Max(maxOffZ, Mathf.Abs(Vector3.Dot(d, forward)));
         }
 
         cam.orthographicSize = Mathf.Max(0.4f, Mathf.Max(maxOffX, maxOffY) * margin);
 
-        // Move the camera along its view line so the bounds center sits in
-        // the middle of the frame (same distance to the character).
+        // Move the camera along its view line so the bounds center sits in the
+        // middle of the frame, and back it up enough that forward-leaning poses
+        // can never intersect the near clip plane (orthographic scale is
+        // unaffected by distance).
         var toCenter = b.center - t.position;
-        float depth = Vector3.Dot(toCenter, forward);
+        float minDepth = maxOffZ + cam.nearClipPlane + 1.5f;
+        float depth = Mathf.Max(Vector3.Dot(toCenter, forward), minDepth);
         t.position = b.center - (forward * depth);
+
+        float neededFar = depth + maxOffZ + 2f;
+        if (cam.farClipPlane < neededFar)
+        {
+            cam.farClipPlane = neededFar;
+        }
+
         return true;
     }
 }
