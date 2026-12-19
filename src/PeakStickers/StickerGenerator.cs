@@ -219,7 +219,7 @@ internal static class StickerGenerator
                 outTex.SetPixels32(fallback);
                 File.WriteAllBytes(Path.Combine(dir, "00_static.png"), outTex.EncodeToPNG());
                 savedCount = 1;
-                Plugin.Log.LogWarning("No pose produced a new image; saved the static character pose as 00_estatico.png.");
+                Plugin.Log.LogWarning("No pose produced a new image; saved the static character pose as 00_static.png.");
             }
 
             if (savedCount > 0)
