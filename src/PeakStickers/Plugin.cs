@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using UnityEngine;
 
 namespace PeakStickers;
 
@@ -28,6 +30,7 @@ public partial class Plugin : BaseUnityPlugin
 
     private StickerButton? stickerButton;
     private bool buttonErrorLogged;
+    private bool configSavePending;
 
     private void Awake()
     {
@@ -85,7 +88,7 @@ public partial class Plugin : BaseUnityPlugin
         SampleTimesConfig = Config.Bind(
             "3. Poses",
             "SampleTimes",
-            StickerGenerator.DefaultSampleTimes,
+            PoseCatalog.DefaultSampleTimes,
             "Frame de muestra (0 a 1) de cada pose. Ejemplo: BackFlip=0.45;PlayDead=0.95");
 
         Log.LogInfo($"{Name} loaded!");
@@ -138,6 +141,29 @@ public partial class Plugin : BaseUnityPlugin
 
     internal void SaveConfig()
     {
+        Config.Save();
+    }
+
+    /// <summary>
+    /// Saves the config after a short quiet period. Used by the UI sliders,
+    /// which fire continuously while being dragged: writing the file on every
+    /// tick would hammer the disk for nothing.
+    /// </summary>
+    internal void RequestConfigSave()
+    {
+        if (configSavePending)
+        {
+            return;
+        }
+
+        configSavePending = true;
+        StartCoroutine(SaveConfigWhenIdle());
+    }
+
+    private IEnumerator SaveConfigWhenIdle()
+    {
+        yield return new WaitForSeconds(0.75f);
+        configSavePending = false;
         Config.Save();
     }
 }

@@ -184,7 +184,7 @@ public class StickerButton : MonoBehaviour
                 comp.borderLabel.text = $"Borde: {(int)v}";
             }
 
-            Plugin.Instance?.SaveConfig();
+            Plugin.Instance?.RequestConfigSave();
         });
 
         // ---- Pose dropdown (bottom, so the popup opens cleanly below) ------
@@ -317,7 +317,7 @@ public class StickerButton : MonoBehaviour
 
         popupBuilt = true;
 
-        var states = StickerGenerator.GetPoseStates();
+        var states = PoseCatalog.GetPoseStates();
         int emotes = 0, idles = 0;
         foreach (var (_, isIdle) in states)
         {
@@ -339,7 +339,7 @@ public class StickerButton : MonoBehaviour
         };
         foreach (var (state, _) in states)
         {
-            options.Add((state, StickerGenerator.StateSuffix(state)));
+            options.Add((state, PoseCatalog.StateSuffix(state)));
         }
 
         const float itemHeight = 26f;
@@ -417,7 +417,7 @@ public class StickerButton : MonoBehaviour
 
     private static string CaptionFor(string key)
     {
-        var states = StickerGenerator.GetPoseStates();
+        var states = PoseCatalog.GetPoseStates();
         if (string.IsNullOrWhiteSpace(key) || key == KeyAll)
         {
             return $"Todas ({states.Count})";
@@ -442,7 +442,7 @@ public class StickerButton : MonoBehaviour
         {
             if (string.Equals(state, key, System.StringComparison.OrdinalIgnoreCase))
             {
-                return StickerGenerator.StateSuffix(state);
+                return PoseCatalog.StateSuffix(state);
             }
         }
 
@@ -465,7 +465,7 @@ public class StickerButton : MonoBehaviour
             {
                 // Position log: for a Screen Space overlay canvas this is in
                 // screen pixels, so an off-screen value is easy to spot.
-                Plugin.Log.LogInfo($"Sticker panel shown at {((RectTransform)transform).position}");
+                Plugin.Log.LogDebug($"Sticker panel shown at {((RectTransform)transform).position}");
             }
         }
     }
