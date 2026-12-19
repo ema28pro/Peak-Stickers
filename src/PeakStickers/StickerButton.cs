@@ -20,7 +20,7 @@ public class StickerButton : MonoBehaviour
     public const string KeyIdles = "idles";
 
     private const float PanelWidth = 250f;
-    private const float PanelHeight = 132f;
+    private const float PanelHeight = 126f;
 
     private PassportManager manager = null!;
     private TextMeshProUGUI label = null!;
@@ -117,51 +117,6 @@ public class StickerButton : MonoBehaviour
         comp.label = btnLabel;
         genBtn.onClick.AddListener(comp.OnClick);
 
-        // ---- Pose dropdown -------------------------------------------------
-        var ddGo = new GameObject("PoseSelect", typeof(RectTransform));
-        ((RectTransform)ddGo.transform).SetParent(go.transform, worldPositionStays: false);
-        var ddRt = (RectTransform)ddGo.transform;
-        ddRt.anchorMin = new Vector2(0f, 1f);
-        ddRt.anchorMax = new Vector2(1f, 1f);
-        ddRt.offsetMin = new Vector2(8f, -86f);
-        ddRt.offsetMax = new Vector2(-8f, -54f);
-
-        var ddImg = UiFactory.NewImage(ddGo.transform, "Bg", new Color(0.13f, 0.13f, 0.16f, 1f));
-        UiFactory.Stretch(ddImg.rectTransform);
-        var ddBtn = ddGo.AddComponent<Button>();
-        ddBtn.targetGraphic = ddImg;
-
-        var cap = UiFactory.NewLabel(
-            ddGo.transform, CaptionFor(Plugin.SelectedPosesConfig.Value), 13.5f, Color.white,
-            TextAlignmentOptions.MidlineLeft, font);
-        UiFactory.Stretch(cap.rectTransform);
-        cap.rectTransform.offsetMin = new Vector2(10f, 0f);
-        cap.rectTransform.offsetMax = new Vector2(-26f, 0f);
-        comp.caption = cap;
-
-        var arrowImg = UiFactory.NewImage(ddGo.transform, "Arrow", new Color(1f, 1f, 1f, 0.85f));
-        arrowImg.sprite = UiFactory.TriangleSprite();
-        arrowImg.type = Image.Type.Simple;
-        arrowImg.raycastTarget = false;
-        var arrowRt = arrowImg.rectTransform;
-        arrowRt.anchorMin = new Vector2(1f, 0.5f);
-        arrowRt.anchorMax = new Vector2(1f, 0.5f);
-        arrowRt.pivot = new Vector2(1f, 0.5f);
-        arrowRt.anchoredPosition = new Vector2(-9f, -1f);
-        arrowRt.sizeDelta = new Vector2(14f, 9f);
-
-        ddBtn.onClick.AddListener(comp.TogglePopup);
-
-        var popupImg = UiFactory.NewImage(ddGo.transform, "Options", new Color(0.11f, 0.11f, 0.14f, 0.99f));
-        var popupRt = popupImg.rectTransform;
-        popupRt.anchorMin = new Vector2(0f, 1f);
-        popupRt.anchorMax = new Vector2(1f, 1f);
-        popupRt.pivot = new Vector2(0.5f, 1f);
-        popupRt.anchoredPosition = new Vector2(0f, -34f);
-        popupRt.sizeDelta = new Vector2(0f, 0f);
-        popupImg.gameObject.SetActive(false);
-        comp.popup = popupImg.gameObject;
-
         // ---- Border thickness slider ---------------------------------------
         var borderCap = UiFactory.NewLabel(
             go.transform, $"Borde: {Plugin.BorderWidthConfig.Value}", 13f, new Color(1f, 1f, 1f, 0.9f),
@@ -170,7 +125,7 @@ public class StickerButton : MonoBehaviour
         borderRt.anchorMin = new Vector2(0f, 1f);
         borderRt.anchorMax = new Vector2(0f, 1f);
         borderRt.pivot = new Vector2(0f, 1f);
-        borderRt.anchoredPosition = new Vector2(8f, -90f);
+        borderRt.anchoredPosition = new Vector2(8f, -54f);
         borderRt.sizeDelta = new Vector2(64f, 24f);
         comp.borderLabel = borderCap;
 
@@ -179,8 +134,8 @@ public class StickerButton : MonoBehaviour
         var sliderRt = (RectTransform)sliderGo.transform;
         sliderRt.anchorMin = new Vector2(0f, 1f);
         sliderRt.anchorMax = new Vector2(1f, 1f);
-        sliderRt.offsetMin = new Vector2(78f, -114f);
-        sliderRt.offsetMax = new Vector2(-8f, -90f);
+        sliderRt.offsetMin = new Vector2(78f, -78f);
+        sliderRt.offsetMax = new Vector2(-8f, -54f);
 
         var slider = sliderGo.AddComponent<Slider>();
 
@@ -232,6 +187,51 @@ public class StickerButton : MonoBehaviour
             Plugin.Instance?.SaveConfig();
         });
 
+        // ---- Pose dropdown (bottom, so the popup opens cleanly below) ------
+        var ddGo = new GameObject("PoseSelect", typeof(RectTransform));
+        ((RectTransform)ddGo.transform).SetParent(go.transform, worldPositionStays: false);
+        var ddRt = (RectTransform)ddGo.transform;
+        ddRt.anchorMin = new Vector2(0f, 1f);
+        ddRt.anchorMax = new Vector2(1f, 1f);
+        ddRt.offsetMin = new Vector2(8f, -116f);
+        ddRt.offsetMax = new Vector2(-8f, -84f);
+
+        var ddImg = UiFactory.NewImage(ddGo.transform, "Bg", new Color(0.13f, 0.13f, 0.16f, 1f));
+        UiFactory.Stretch(ddImg.rectTransform);
+        var ddBtn = ddGo.AddComponent<Button>();
+        ddBtn.targetGraphic = ddImg;
+
+        var cap = UiFactory.NewLabel(
+            ddGo.transform, CaptionFor(Plugin.SelectedPosesConfig.Value), 13.5f, Color.white,
+            TextAlignmentOptions.MidlineLeft, font);
+        UiFactory.Stretch(cap.rectTransform);
+        cap.rectTransform.offsetMin = new Vector2(10f, 0f);
+        cap.rectTransform.offsetMax = new Vector2(-26f, 0f);
+        comp.caption = cap;
+
+        var arrowImg = UiFactory.NewImage(ddGo.transform, "Arrow", new Color(1f, 1f, 1f, 0.85f));
+        arrowImg.sprite = UiFactory.TriangleSprite();
+        arrowImg.type = Image.Type.Simple;
+        arrowImg.raycastTarget = false;
+        var arrowRt = arrowImg.rectTransform;
+        arrowRt.anchorMin = new Vector2(1f, 0.5f);
+        arrowRt.anchorMax = new Vector2(1f, 0.5f);
+        arrowRt.pivot = new Vector2(1f, 0.5f);
+        arrowRt.anchoredPosition = new Vector2(-9f, -1f);
+        arrowRt.sizeDelta = new Vector2(14f, 9f);
+
+        ddBtn.onClick.AddListener(comp.TogglePopup);
+
+        var popupImg = UiFactory.NewImage(ddGo.transform, "Options", new Color(0.11f, 0.11f, 0.14f, 0.99f));
+        var popupRt = popupImg.rectTransform;
+        popupRt.anchorMin = new Vector2(0f, 1f);
+        popupRt.anchorMax = new Vector2(1f, 1f);
+        popupRt.pivot = new Vector2(0.5f, 1f);
+        popupRt.anchoredPosition = new Vector2(0f, -34f);
+        popupRt.sizeDelta = new Vector2(0f, 0f);
+        popupImg.gameObject.SetActive(false);
+        comp.popup = popupImg.gameObject;
+
         go.SetActive(manager.isOpen);
 
         Plugin.Log.LogInfo(
@@ -272,7 +272,12 @@ public class StickerButton : MonoBehaviour
             EnsureOptions();
             popup.SetActive(true);
 
-            // Draw above the rest of the panel (options overlap the slider).
+            // Draw above the rest of the panel.
+            if (popup.transform.parent != null)
+            {
+                popup.transform.parent.SetAsLastSibling();
+            }
+
             popup.transform.SetAsLastSibling();
         }
         else
