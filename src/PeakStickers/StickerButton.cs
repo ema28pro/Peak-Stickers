@@ -8,14 +8,14 @@ using UnityEngine.UI;
 namespace PeakStickers;
 
 /// <summary>
-/// "Generar stickers" control panel injected into the customization passport:
+/// "Generate stickers" control panel injected into the customization passport:
 /// rounded generate button, pose dropdown and border thickness slider.
 /// It is parented to the passport's canvas with its own sorting order so it
 /// always draws on top, and it is only visible while the passport is open.
 /// </summary>
 public class StickerButton : MonoBehaviour
 {
-    public const string DefaultLabel = "Generar stickers";
+    public const string DefaultLabel = "Generate stickers";
     public const string KeyAll = "all";
     public const string KeyEmotes = "emotes";
     public const string KeyIdles = "idles";
@@ -141,7 +141,7 @@ public class StickerButton : MonoBehaviour
 
         // ---- Border thickness slider ---------------------------------------
         var borderCap = UiFactory.NewLabel(
-            go.transform, $"Borde: {Plugin.BorderWidthConfig.Value}", 13f, new Color(1f, 1f, 1f, 0.9f),
+            go.transform, $"Border: {Plugin.BorderWidthConfig.Value}", 13f, new Color(1f, 1f, 1f, 0.9f),
             TextAlignmentOptions.MidlineRight, font);
         var borderRt = borderCap.rectTransform;
         borderRt.anchorMin = new Vector2(0f, 1f);
@@ -203,7 +203,7 @@ public class StickerButton : MonoBehaviour
             Plugin.BorderWidthConfig.Value = (int)v;
             if (comp.borderLabel != null)
             {
-                comp.borderLabel.text = $"Borde: {(int)v}";
+                comp.borderLabel.text = $"Border: {(int)v}";
             }
 
             Plugin.Instance?.RequestConfigSave();
@@ -370,7 +370,7 @@ public class StickerButton : MonoBehaviour
         }
 
         generating = true;
-        label.text = "Generando…";
+        label.text = "Generating…";
         ClosePopup();
 
         // The coroutine runs on the plugin (always active), so closing the
