@@ -259,39 +259,53 @@ public class StickerButton : MonoBehaviour
         popupImg.gameObject.SetActive(false);
         comp.popup = popupImg.gameObject;
 
-        // ---- Slow generation warning --------------------------------------
-        var warnGo = new GameObject("SlowWarning", typeof(RectTransform));
-        var warnRt = (RectTransform)warnGo.transform;
-        warnRt.SetParent(go.transform, worldPositionStays: false);
+        // ---- Slow generation warning (centered modal on screen) -----------
+        var warnOverlay = new GameObject("SlowWarning", typeof(RectTransform));
+        var warnOverlayRt = (RectTransform)warnOverlay.transform;
+        warnOverlayRt.SetParent(host, worldPositionStays: false);
+        UiFactory.Stretch(warnOverlayRt);
+
+        var warnCanvas = warnOverlay.AddComponent<Canvas>();
+        warnCanvas.overrideSorting = true;
+        warnCanvas.sortingOrder = 30001;
+        warnOverlay.AddComponent<GraphicRaycaster>();
+
+        var scrim = warnOverlay.AddComponent<Image>();
+        scrim.color = new Color(0f, 0f, 0f, 0.45f);
+
+        var warnBox = new GameObject("Dialog", typeof(RectTransform));
+        var warnRt = (RectTransform)warnBox.transform;
+        warnRt.SetParent(warnOverlay.transform, worldPositionStays: false);
         warnRt.anchorMin = new Vector2(0.5f, 0.5f);
         warnRt.anchorMax = new Vector2(0.5f, 0.5f);
         warnRt.pivot = new Vector2(0.5f, 0.5f);
-        warnRt.anchoredPosition = new Vector2(0f, -60f);
-        warnRt.sizeDelta = new Vector2(230f, 104f);
+        warnRt.anchoredPosition = Vector2.zero;
+        warnRt.sizeDelta = new Vector2(280f, 118f);
 
-        var warnBg = UiFactory.NewImage(warnGo.transform, "Bg", new Color(0.07f, 0.07f, 0.09f, 0.98f));
+        var warnBg = UiFactory.NewImage(warnBox.transform, "Bg", new Color(0.08f, 0.08f, 0.11f, 0.98f));
+        warnBg.pixelsPerUnitMultiplier = 3f;
         UiFactory.Stretch(warnBg.rectTransform);
 
         var warnLabel = UiFactory.NewLabel(
-            warnGo.transform, string.Empty, 13f, Color.white, TextAlignmentOptions.Center, font);
+            warnBox.transform, string.Empty, 14f, Color.white, TextAlignmentOptions.Center, font);
         UiFactory.Stretch(warnLabel.rectTransform);
-        warnLabel.rectTransform.offsetMin = new Vector2(10f, 40f);
-        warnLabel.rectTransform.offsetMax = new Vector2(-10f, -8f);
+        warnLabel.rectTransform.offsetMin = new Vector2(14f, 50f);
+        warnLabel.rectTransform.offsetMax = new Vector2(-14f, -12f);
         warnLabel.textWrappingMode = TextWrappingModes.Normal;
         comp.warningLabel = warnLabel;
 
-        var yesGo = NewSmallButton(warnGo.transform, "Continue", font, new Vector2(-54f, 22f), new Color(0.20f, 0.42f, 0.55f, 1f));
+        var yesGo = NewSmallButton(warnBox.transform, "Continue", font, new Vector2(-62f, 14f), new Color(0.20f, 0.42f, 0.55f, 1f));
         yesGo.onClick.AddListener(() =>
         {
-            warnGo.SetActive(false);
+            warnOverlay.SetActive(false);
             comp.StartGeneration();
         });
 
-        var noGo = NewSmallButton(warnGo.transform, "Cancel", font, new Vector2(54f, 22f), new Color(0.28f, 0.20f, 0.22f, 1f));
-        noGo.onClick.AddListener(() => warnGo.SetActive(false));
+        var noGo = NewSmallButton(warnBox.transform, "Cancel", font, new Vector2(62f, 14f), new Color(0.28f, 0.20f, 0.22f, 1f));
+        noGo.onClick.AddListener(() => warnOverlay.SetActive(false));
 
-        warnGo.SetActive(false);
-        comp.warning = warnGo;
+        warnOverlay.SetActive(false);
+        comp.warning = warnOverlay;
 
         go.SetActive(manager.isOpen);
 
@@ -312,9 +326,10 @@ public class StickerButton : MonoBehaviour
         rt.anchorMax = new Vector2(0.5f, 0f);
         rt.pivot = new Vector2(0.5f, 0f);
         rt.anchoredPosition = position;
-        rt.sizeDelta = new Vector2(96f, 26f);
+        rt.sizeDelta = new Vector2(112f, 30f);
 
         var img = UiFactory.NewImage(go.transform, "Bg", color);
+        img.pixelsPerUnitMultiplier = 5f;
         UiFactory.Stretch(img.rectTransform);
 
         var btn = go.AddComponent<Button>();
@@ -718,6 +733,14 @@ public class StickerButton : MonoBehaviour
         if (label != null)
         {
             label.text = DefaultLabel;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (warning != null)
+        {
+            Destroy(warning);
         }
     }
 
