@@ -3,7 +3,8 @@
 
 ![AI-Guided Development](https://img.shields.io/badge/AI--Guided-Development-8A2BE2?style=flat) 
 [![Thunderstore](https://img.shields.io/badge/Thunderstore-PeakStickers-7affd1?style=flat)](https://thunderstore.io/c/peak/p/CoolShitREN/PeakStickers)  
-[![Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fthunderstore.io%2Fapi%2Fexperimental%2Fpackage%2FCoolShitREN%2FPeakStickers%2F&query=latest.downloads&label=downloads&color=7affd1&style=flat&cacheSeconds=300)](https://thunderstore.io/c/peak/p/CoolShitREN/PeakStickers)  
+[![Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fthunderstore.io%2Fapi%2Fexperimental%2Fpackage%2FCoolShitREN%2FPeakStickers%2F&query=latest.downloads&label=Downloads&color=7affd1&style=flat&cacheSeconds=300)](https://thunderstore.io/c/peak/p/CoolShitREN/PeakStickers) 
+[![Discord](https://img.shields.io/badge/Discord-Join%20Server-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/GbSE4J7cat)  
 **English** · [Español](https://github.com/ema28pro/Peak-Stickers/blob/main/README_ES.md)
 </div>
 
@@ -59,6 +60,11 @@ dotnet build -c Release
 
 The Thunderstore package is output to `./artifacts/thunderstore/`. Requires [.NET SDK 10](https://dotnet.microsoft.com/download) and the game installed (to reference its assemblies).
 
+## Community & Support
+
+Have suggestions, bug reports, or want to stay up to date with announcements? Join our [Discord server](https://discord.gg/GbSE4J7cat)!
+
 ## Credits
 
 - Built with the [official PEAK mod template](https://github.com/PEAKModding/BepInExTemplate).
+- Author: [ema28pro](https:/github.com/ema28pro)
