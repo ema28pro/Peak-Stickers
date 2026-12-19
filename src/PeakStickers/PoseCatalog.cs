@@ -655,8 +655,20 @@ internal static class PoseCatalog
                 // when present, otherwise the first variant of that group).
                 var order = new List<string>();
                 var chosen = new Dictionary<string, (string name, int occurrence, bool isBase)>(StringComparer.Ordinal);
+                var stateNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (state, _) in GetPoseStates())
+                {
+                    stateNames.Add(state);
+                }
                 foreach (var (_, name, occurrence) in clipEntries)
                 {
+                    // Skip clips already offered as emote/idle states to avoid duplicates,
+                    // matching what AddClipRows shows in the dropdown.
+                    if (stateNames.Contains(name))
+                    {
+                        continue;
+                    }
+
                     var (baseName, label) = SplitVariant(name);
                     bool isBase = label.Length == 0;
                     if (!chosen.TryGetValue(baseName, out var existing))
