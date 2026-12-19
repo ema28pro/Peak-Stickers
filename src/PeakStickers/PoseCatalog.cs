@@ -298,19 +298,43 @@ internal static class PoseCatalog
             new PoseRow($"Solo idles ({idles})", StickerButton.KeyIdles),
         };
 
-        foreach (var (state, _) in states)
+        var clips = GetClipEntries(controller);
+        var firstClipByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, name, _) in clips)
         {
-            rows.Add(new PoseRow(StateSuffix(state), state));
+            if (!firstClipByName.ContainsKey(name))
+            {
+                firstClipByName[name] = key;
+            }
         }
 
-        var clips = GetClipEntries(controller);
+        var stateNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var stateRows = new List<PoseRow>(states.Count);
+        foreach (var (state, isIdle) in states)
+        {
+            stateNames.Add(state);
+            var row = new PoseRow(StateSuffix(state), state);
+            if (isIdle && firstClipByName.TryGetValue(state, out string? clipKey))
+            {
+                row.Versions.Add((clipKey, "V", $"{row.Text} (V)"));
+            }
+
+            stateRows.Add(row);
+        }
+
+        stateRows.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Text, b.Text));
+        rows.AddRange(stateRows);
+
         if (clips.Count > 0)
         {
             int names = CountClipNames(clips);
             rows.Add(new PoseRow($"Todos los clips ({names})", StickerButton.KeyClips));
             rows.Add(new PoseRow($"Todo con versiones ({clips.Count})", StickerButton.KeyClipVersions));
 
-            AddClipRows(rows, clips);
+            var clipRows = new List<PoseRow>();
+            AddClipRows(clipRows, clips, stateNames);
+            clipRows.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Text, b.Text));
+            rows.AddRange(clipRows);
         }
 
         return rows;
@@ -320,17 +344,24 @@ internal static class PoseCatalog
     /// Groups clips by base name (stripping directional/speed suffixes like
     /// _L, _R, _FWD, _UP) up to <see cref="MaxVariantsPerRow"/> buttons per
     /// row. When a base clip exists, clicking the row selects it and only the
-    /// variant buttons appear on the right.
+    /// variant buttons appear on the right. Single clips already listed as
+    /// emote/idle states are skipped to avoid duplicates.
     /// </summary>
     private static void AddClipRows(
         List<PoseRow> rows,
-        List<(string key, string name, int occurrence)> clips)
+        List<(string key, string name, int occurrence)> clips,
+        HashSet<string> existingStateNames)
     {
         var groupOrder = new List<string>();
         var groups = new Dictionary<string, List<(string key, string name, string label)>>(StringComparer.Ordinal);
 
         foreach (var (key, name, _) in clips)
         {
+            if (existingStateNames.Contains(name))
+            {
+                continue;
+            }
+
             var (baseName, label) = SplitVariant(name);
             if (!groups.TryGetValue(baseName, out var list))
             {
@@ -346,10 +377,15 @@ internal static class PoseCatalog
         {
             var items = groups[baseName];
 
-            // Single clip: keep its full name as a plain row.
+            // Single clip: skip if already listed above as an emote/idle state,
+            // otherwise keep its full name as a plain row.
             if (items.Count == 1)
             {
-                rows.Add(new PoseRow(DisplayName(items[0].name), items[0].key));
+                if (!existingStateNames.Contains(items[0].name))
+                {
+                    rows.Add(new PoseRow(DisplayName(items[0].name), items[0].key));
+                }
+
                 continue;
             }
 
