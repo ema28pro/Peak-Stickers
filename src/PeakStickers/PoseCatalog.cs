@@ -299,11 +299,23 @@ internal static class PoseCatalog
         };
 
         var clips = GetClipEntries(controller);
+        var stateNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var idleNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (state, isIdle) in states)
+        {
+            stateNames.Add(state);
+            if (isIdle)
+            {
+                idleNames.Add(state);
+            }
+        }
+
         if (clips.Count > 0)
         {
-            int baseCount = CountBaseGroups(clips);
+            int baseCount = states.Count + CountExtraBaseGroups(clips, stateNames);
+            int fullCount = states.Count + CountWithVersions(clips, stateNames, idleNames);
             rows.Add(new PoseRow($"Todos los clips ({baseCount})", StickerButton.KeyClips));
-            rows.Add(new PoseRow($"Todo con versiones ({clips.Count})", StickerButton.KeyClipVersions));
+            rows.Add(new PoseRow($"Todo con versiones ({fullCount})", StickerButton.KeyClipVersions));
         }
 
         var firstClipByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -315,11 +327,9 @@ internal static class PoseCatalog
             }
         }
 
-        var stateNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var stateRows = new List<PoseRow>(states.Count);
         foreach (var (state, isIdle) in states)
         {
-            stateNames.Add(state);
             var row = new PoseRow(StateSuffix(state), state);
             if (isIdle && firstClipByName.TryGetValue(state, out string? clipKey))
             {
@@ -549,16 +559,41 @@ internal static class PoseCatalog
         return (name, string.Empty);
     }
 
-    /// <summary>How many distinct base poses the clip entries cover (ignoring directional/speed variants).</summary>
-    private static int CountBaseGroups(List<(string key, string name, int occurrence)> clips)
+    /// <summary>How many distinct extra base poses exist outside the emote/idle states.</summary>
+    private static int CountExtraBaseGroups(
+        List<(string key, string name, int occurrence)> clips,
+        HashSet<string> stateNames)
     {
         var bases = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (_, name, _) in clips)
         {
+            if (stateNames.Contains(name))
+            {
+                continue;
+            }
+
             bases.Add(SplitVariant(name).baseName);
         }
 
         return bases.Count;
+    }
+
+    /// <summary>Extra clips + idle [V] clip variants (excluding duplicate emote clips).</summary>
+    private static int CountWithVersions(
+        List<(string key, string name, int occurrence)> clips,
+        HashSet<string> stateNames,
+        HashSet<string> idleNames)
+    {
+        int count = 0;
+        foreach (var (_, name, _) in clips)
+        {
+            if (!stateNames.Contains(name) || idleNames.Contains(name))
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     /// <summary>A, B, C ... Z, AA, AB, ...</summary>
@@ -620,10 +655,24 @@ internal static class PoseCatalog
 
         var list = new List<PoseInfo>();
 
-        // State poses: emotes and idle variants, played through the animator.
-        if (!allClips && !allVersions && !singleClip)
+        var states = GetPoseStates();
+        var stateNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var idleNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (state, isIdle) in states)
         {
-            foreach (var (state, isIdle) in GetPoseStates())
+            stateNames.Add(state);
+            if (isIdle)
+            {
+                idleNames.Add(state);
+            }
+        }
+
+        // State poses: emotes and idle variants, played through the animator.
+        // Also included at the start of "all clips" and "all versions" so all
+        // 22 emotes + 8 animator idles are always present.
+        if (!singleClip)
+        {
+            foreach (var (state, isIdle) in states)
             {
                 if (emotes && isIdle)
                 {
@@ -635,7 +684,8 @@ internal static class PoseCatalog
                     continue;
                 }
 
-                if (!all && !emotes && !idles && !string.Equals(state, sel, StringComparison.OrdinalIgnoreCase))
+                if (!all && !emotes && !idles && !allClips && !allVersions
+                    && !string.Equals(state, sel, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -651,19 +701,12 @@ internal static class PoseCatalog
             var clipEntries = GetClipEntries(controller);
             if (allClips)
             {
-                // One sticker per base pose (preferring the unsuffixed base clip
-                // when present, otherwise the first variant of that group).
+                // One sticker per extra base pose (skipping emote/idle states
+                // already added above, and preferring the unsuffixed base clip).
                 var order = new List<string>();
                 var chosen = new Dictionary<string, (string name, int occurrence, bool isBase)>(StringComparer.Ordinal);
-                var stateNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var (state, _) in GetPoseStates())
-                {
-                    stateNames.Add(state);
-                }
                 foreach (var (_, name, occurrence) in clipEntries)
                 {
-                    // Skip clips already offered as emote/idle states to avoid duplicates,
-                    // matching what AddClipRows shows in the dropdown.
                     if (stateNames.Contains(name))
                     {
                         continue;
@@ -688,16 +731,28 @@ internal static class PoseCatalog
                     list.Add(PoseInfo.FromClip(name, occurrence, SampleTime(times, name)));
                 }
             }
-            else
+            else if (allVersions)
             {
-                foreach (var (key, name, occurrence) in clipEntries)
+                // All extra clips with every variant, plus the [V] clip
+                // versions of Idle1..Idle8 (skipping duplicate emote clips).
+                foreach (var (_, name, occurrence) in clipEntries)
                 {
-                    if (singleClip && key != sel)
+                    if (stateNames.Contains(name) && !idleNames.Contains(name))
                     {
                         continue;
                     }
 
                     list.Add(PoseInfo.FromClip(name, occurrence, SampleTime(times, name)));
+                }
+            }
+            else
+            {
+                foreach (var (key, name, occurrence) in clipEntries)
+                {
+                    if (key == sel)
+                    {
+                        list.Add(PoseInfo.FromClip(name, occurrence, SampleTime(times, name)));
+                    }
                 }
             }
         }
