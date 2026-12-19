@@ -299,6 +299,13 @@ internal static class PoseCatalog
         };
 
         var clips = GetClipEntries(controller);
+        if (clips.Count > 0)
+        {
+            int baseCount = CountBaseGroups(clips);
+            rows.Add(new PoseRow($"Todos los clips ({baseCount})", StickerButton.KeyClips));
+            rows.Add(new PoseRow($"Todo con versiones ({clips.Count})", StickerButton.KeyClipVersions));
+        }
+
         var firstClipByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, name, _) in clips)
         {
@@ -327,10 +334,6 @@ internal static class PoseCatalog
 
         if (clips.Count > 0)
         {
-            int names = CountClipNames(clips);
-            rows.Add(new PoseRow($"Todos los clips ({names})", StickerButton.KeyClips));
-            rows.Add(new PoseRow($"Todo con versiones ({clips.Count})", StickerButton.KeyClipVersions));
-
             var clipRows = new List<PoseRow>();
             AddClipRows(clipRows, clips, stateNames);
             clipRows.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Text, b.Text));
@@ -546,16 +549,16 @@ internal static class PoseCatalog
         return (name, string.Empty);
     }
 
-    /// <summary>How many different clip names the entries cover.</summary>
-    private static int CountClipNames(List<(string key, string name, int occurrence)> clips)
+    /// <summary>How many distinct base poses the clip entries cover (ignoring directional/speed variants).</summary>
+    private static int CountBaseGroups(List<(string key, string name, int occurrence)> clips)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var bases = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (_, name, _) in clips)
         {
-            names.Add(name);
+            bases.Add(SplitVariant(name).baseName);
         }
 
-        return names.Count;
+        return bases.Count;
     }
 
     /// <summary>A, B, C ... Z, AA, AB, ...</summary>
@@ -645,22 +648,45 @@ internal static class PoseCatalog
         // Clip poses: sampled directly, bypassing the state machine.
         if (allClips || allVersions || singleClip)
         {
-            var firstSeen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var (key, name, occurrence) in GetClipEntries(controller))
+            var clipEntries = GetClipEntries(controller);
+            if (allClips)
             {
-                if (singleClip && key != sel)
+                // One sticker per base pose (preferring the unsuffixed base clip
+                // when present, otherwise the first variant of that group).
+                var order = new List<string>();
+                var chosen = new Dictionary<string, (string name, int occurrence, bool isBase)>(StringComparer.Ordinal);
+                foreach (var (_, name, occurrence) in clipEntries)
                 {
-                    continue;
+                    var (baseName, label) = SplitVariant(name);
+                    bool isBase = label.Length == 0;
+                    if (!chosen.TryGetValue(baseName, out var existing))
+                    {
+                        order.Add(baseName);
+                        chosen[baseName] = (name, occurrence, isBase);
+                    }
+                    else if (!existing.isBase && isBase)
+                    {
+                        chosen[baseName] = (name, occurrence, true);
+                    }
                 }
 
-                // "All clips" takes one sticker per name; "all versions" takes
-                // every animation, including the ones sharing a name.
-                if (allClips && !firstSeen.Add(name))
+                foreach (var baseName in order)
                 {
-                    continue;
+                    var (name, occurrence, _) = chosen[baseName];
+                    list.Add(PoseInfo.FromClip(name, occurrence, SampleTime(times, name)));
                 }
+            }
+            else
+            {
+                foreach (var (key, name, occurrence) in clipEntries)
+                {
+                    if (singleClip && key != sel)
+                    {
+                        continue;
+                    }
 
-                list.Add(PoseInfo.FromClip(name, occurrence, SampleTime(times, name)));
+                    list.Add(PoseInfo.FromClip(name, occurrence, SampleTime(times, name)));
+                }
             }
         }
 
