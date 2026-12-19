@@ -28,6 +28,14 @@ internal sealed class CaptureSession : IDisposable
     private static readonly Vector3 FullBodyLocalPos = new Vector3(0f, 1.05f, 1f);
     private const float FullBodyOrthoSize = 1.3f;
 
+    /// <summary>
+    /// Time advanced (in steps) after switching state, so transitions finish
+    /// before the pose is frozen and captured.
+    /// </summary>
+    private const int SettleSteps = 20;
+
+    private const float SettleStep = 0.05f;
+
     private readonly StickerSettings settings;
     private readonly int rtSize;
 
@@ -162,7 +170,25 @@ internal sealed class CaptureSession : IDisposable
             return;
         }
 
+        // PrepareFrame() disables the animator to protect the frozen pose, so
+        // it has to come back before the next pose can be applied.
+        anim.enabled = true;
         anim.speed = 1f;
+
+        if (p.IsClip)
+        {
+            var clip = FindClip(p.ClipName!, p.ClipOccurrence);
+            if (clip != null)
+            {
+                ApplyClip(clip, p.Time);
+            }
+            else
+            {
+                Plugin.Log.LogWarning($"Clip '{p.ClipName}' is not in the controller anymore.");
+            }
+
+            return;
+        }
 
         if (!p.IsIdle)
         {
@@ -174,15 +200,26 @@ internal sealed class CaptureSession : IDisposable
 
         if (p.IsIdle && !StateMatches(anim, p.State))
         {
-            // The idle variants live in a blend tree driven by the "Idle"
-            // parameter instead of being playable states: rebind to the
-            // default (idle) state and select the variant through the param.
-            anim.Rebind();
-            anim.Update(0.02f);
-            anim.SetFloat("Idle", p.IdleIndex);
-            anim.speed = 0f;
-            anim.Update(0.02f);
+            // The idle variants are not playable states in every controller:
+            // sample the clip that carries the same name instead.
+            var clip = FindClip(p.State, 0);
+            if (clip != null)
+            {
+                ApplyClip(clip, p.Time);
+            }
+            else
+            {
+                Plugin.Log.LogWarning($"Pose '{p.State}' is neither a playable state nor a clip.");
+            }
+
             return;
+        }
+
+        // Let the state machine settle on this state before seeking, so the
+        // capture is not taken in the middle of a transition.
+        for (int i = 0; i < SettleSteps; i++)
+        {
+            anim.Update(SettleStep);
         }
 
         anim.Play(p.State, 0, p.Time);
@@ -190,9 +227,64 @@ internal sealed class CaptureSession : IDisposable
         anim.Update(0.02f);
     }
 
-    internal bool StateMatchesCurrent(string state)
+    /// <summary>Controller the poses are taken from.</summary>
+    internal RuntimeAnimatorController? Controller => anim != null ? anim.runtimeAnimatorController : null;
+
+    /// <summary>Every clip of the controller.</summary>
+    internal AnimationClip[] GetControllerClips()
     {
-        return anim != null && StateMatches(anim, state);
+        var ctrl = Controller;
+        return ctrl != null ? ctrl.animationClips : Array.Empty<AnimationClip>();
+    }
+
+    /// <summary>
+    /// Looks up a clip by name. The controller can hold several different
+    /// animations under the same name, so the caller can ask for the n-th one.
+    /// </summary>
+    internal AnimationClip? FindClip(string name, int occurrence)
+    {
+        int seen = 0;
+        foreach (var clip in GetControllerClips())
+        {
+            if (clip != null && clip.name == name)
+            {
+                if (seen == occurrence)
+                {
+                    return clip;
+                }
+
+                seen++;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Poses the dummy with a clip directly, bypassing the state machine (and
+    /// therefore any parameter the controller rewrites on every evaluation).
+    /// </summary>
+    internal void ApplyClip(AnimationClip clip, float normalizedTime)
+    {
+        if (anim == null || clip == null)
+        {
+            return;
+        }
+
+        // Reset to the bind/default pose first, so curves the clip does not
+        // animate do not leak in from the previous pose.
+        anim.enabled = true;
+        anim.Rebind();
+        anim.Update(0f);
+
+        // The animator must not fight the sampled pose.
+        anim.enabled = false;
+
+        float length = clip.length;
+        float time = length > 0f && !float.IsInfinity(length) && !float.IsNaN(length)
+            ? normalizedTime * length
+            : 0f;
+        clip.SampleAnimation(anim.gameObject, time);
     }
 
     /// <summary>
@@ -204,6 +296,14 @@ internal sealed class CaptureSession : IDisposable
         if (cam == null)
         {
             return;
+        }
+
+        // Hard freeze: the game keeps driving the dummy (it re-applies its own
+        // idle every frame), and a single frame is enough to lose the pose
+        // between ApplyPose and the capture.
+        if (anim != null)
+        {
+            anim.enabled = false;
         }
 
         ApplyFraming(useForcedFraming);

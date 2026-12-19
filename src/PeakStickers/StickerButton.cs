@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -18,18 +19,39 @@ public class StickerButton : MonoBehaviour
     public const string KeyAll = "all";
     public const string KeyEmotes = "emotes";
     public const string KeyIdles = "idles";
+    public const string KeyClips = "clips";
+    public const string KeyClipVersions = "clipversions";
 
     private const float PanelWidth = 250f;
     private const float PanelHeight = 126f;
+
+    /// <summary>Above this many stickers the game asks before starting.</summary>
+    private const int SlowThreshold = 30;
+
+    private static readonly Color RowBaseColor = new Color(0.16f, 0.16f, 0.20f, 1f);
+    private static readonly Color RowHoverColor = new Color(0.24f, 0.25f, 0.30f, 1f);
+    private static readonly Color RowSelectedColor = new Color(0.30f, 0.32f, 0.38f, 1f);
+    private static readonly Color RowPressedColor = new Color(0.36f, 0.38f, 0.45f, 1f);
+    private static readonly Color DividerColor = new Color(0.11f, 0.11f, 0.14f, 1f);
 
     private PassportManager manager = null!;
     private TextMeshProUGUI label = null!;
     private TextMeshProUGUI caption = null!;
     private TextMeshProUGUI borderLabel = null!;
+    private TextMeshProUGUI warningLabel = null!;
     private GameObject popup = null!;
+    private GameObject warning = null!;
     private TMP_FontAsset? font;
+    private List<PoseRow> rows = new List<PoseRow>();
+    private readonly List<(string key, Button button)> optionButtons = new List<(string, Button)>();
     private bool popupBuilt;
     private bool generating;
+
+    private static RuntimeAnimatorController? ControllerOf(PassportManager manager)
+    {
+        var dummy = manager.dummy;
+        return dummy != null && dummy.anim != null ? dummy.anim.runtimeAnimatorController : null;
+    }
 
     public static StickerButton Create(PassportManager manager)
     {
@@ -201,8 +223,12 @@ public class StickerButton : MonoBehaviour
         var ddBtn = ddGo.AddComponent<Button>();
         ddBtn.targetGraphic = ddImg;
 
+        // The option list is built once, here: it needs the dummy's controller
+        // to enumerate the clips.
+        comp.rows = PoseCatalog.GetOptionRows(ControllerOf(manager));
+
         var cap = UiFactory.NewLabel(
-            ddGo.transform, CaptionFor(Plugin.SelectedPosesConfig.Value), 13.5f, Color.white,
+            ddGo.transform, PoseCatalog.CaptionFor(comp.rows, Plugin.SelectedPosesConfig.Value), 13.5f, Color.white,
             TextAlignmentOptions.MidlineLeft, font);
         UiFactory.Stretch(cap.rectTransform);
         cap.rectTransform.offsetMin = new Vector2(10f, 0f);
@@ -223,6 +249,7 @@ public class StickerButton : MonoBehaviour
         ddBtn.onClick.AddListener(comp.TogglePopup);
 
         var popupImg = UiFactory.NewImage(ddGo.transform, "Options", new Color(0.11f, 0.11f, 0.14f, 0.99f));
+        popupImg.pixelsPerUnitMultiplier = 3f;
         var popupRt = popupImg.rectTransform;
         popupRt.anchorMin = new Vector2(0f, 1f);
         popupRt.anchorMax = new Vector2(1f, 1f);
@@ -231,6 +258,40 @@ public class StickerButton : MonoBehaviour
         popupRt.sizeDelta = new Vector2(0f, 0f);
         popupImg.gameObject.SetActive(false);
         comp.popup = popupImg.gameObject;
+
+        // ---- Slow generation warning --------------------------------------
+        var warnGo = new GameObject("SlowWarning", typeof(RectTransform));
+        var warnRt = (RectTransform)warnGo.transform;
+        warnRt.SetParent(go.transform, worldPositionStays: false);
+        warnRt.anchorMin = new Vector2(0.5f, 0.5f);
+        warnRt.anchorMax = new Vector2(0.5f, 0.5f);
+        warnRt.pivot = new Vector2(0.5f, 0.5f);
+        warnRt.anchoredPosition = new Vector2(0f, -60f);
+        warnRt.sizeDelta = new Vector2(230f, 104f);
+
+        var warnBg = UiFactory.NewImage(warnGo.transform, "Bg", new Color(0.07f, 0.07f, 0.09f, 0.98f));
+        UiFactory.Stretch(warnBg.rectTransform);
+
+        var warnLabel = UiFactory.NewLabel(
+            warnGo.transform, string.Empty, 13f, Color.white, TextAlignmentOptions.Center, font);
+        UiFactory.Stretch(warnLabel.rectTransform);
+        warnLabel.rectTransform.offsetMin = new Vector2(10f, 40f);
+        warnLabel.rectTransform.offsetMax = new Vector2(-10f, -8f);
+        warnLabel.textWrappingMode = TextWrappingModes.Normal;
+        comp.warningLabel = warnLabel;
+
+        var yesGo = NewSmallButton(warnGo.transform, "Continue", font, new Vector2(-54f, 22f), new Color(0.20f, 0.42f, 0.55f, 1f));
+        yesGo.onClick.AddListener(() =>
+        {
+            warnGo.SetActive(false);
+            comp.StartGeneration();
+        });
+
+        var noGo = NewSmallButton(warnGo.transform, "Cancel", font, new Vector2(54f, 22f), new Color(0.28f, 0.20f, 0.22f, 1f));
+        noGo.onClick.AddListener(() => warnGo.SetActive(false));
+
+        warnGo.SetActive(false);
+        comp.warning = warnGo;
 
         go.SetActive(manager.isOpen);
 
@@ -242,9 +303,51 @@ public class StickerButton : MonoBehaviour
         return comp;
     }
 
+    private static Button NewSmallButton(Transform parent, string text, TMP_FontAsset? font, Vector2 position, Color color)
+    {
+        var go = new GameObject(text, typeof(RectTransform));
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(parent, worldPositionStays: false);
+        rt.anchorMin = new Vector2(0.5f, 0f);
+        rt.anchorMax = new Vector2(0.5f, 0f);
+        rt.pivot = new Vector2(0.5f, 0f);
+        rt.anchoredPosition = position;
+        rt.sizeDelta = new Vector2(96f, 26f);
+
+        var img = UiFactory.NewImage(go.transform, "Bg", color);
+        UiFactory.Stretch(img.rectTransform);
+
+        var btn = go.AddComponent<Button>();
+        btn.targetGraphic = img;
+
+        var label = UiFactory.NewLabel(go.transform, text, 12.5f, Color.white, TextAlignmentOptions.Center, font);
+        UiFactory.Stretch(label.rectTransform);
+        return btn;
+    }
+
     // --- Callbacks -----------------------------------------------------------
 
     private void OnClick()
+    {
+        if (generating || manager == null || Plugin.Instance == null)
+        {
+            return;
+        }
+
+        ClosePopup();
+
+        // Big selections take minutes: ask before starting.
+        int count = PoseCatalog.BuildSelected(ControllerOf(manager), log: false).Count;
+        if (count > SlowThreshold)
+        {
+            ShowWarning(count);
+            return;
+        }
+
+        StartGeneration();
+    }
+
+    private void StartGeneration()
     {
         if (generating || manager == null || Plugin.Instance == null)
         {
@@ -260,6 +363,18 @@ public class StickerButton : MonoBehaviour
         Plugin.Instance.RunGeneration(manager, this);
     }
 
+    private void ShowWarning(int count)
+    {
+        if (warning == null)
+        {
+            return;
+        }
+
+        warningLabel.text = $"This may take a while.\n{count} stickers will be generated.";
+        warning.SetActive(true);
+        warning.transform.SetAsLastSibling();
+    }
+
     private void TogglePopup()
     {
         if (popup == null)
@@ -270,6 +385,7 @@ public class StickerButton : MonoBehaviour
         if (!popup.activeSelf)
         {
             EnsureOptions();
+            RefreshOptionColors();
             popup.SetActive(true);
 
             // Draw above the rest of the panel.
@@ -303,7 +419,37 @@ public class StickerButton : MonoBehaviour
         }
 
         Plugin.Instance?.SaveConfig();
+        RefreshOptionColors();
         ClosePopup();
+    }
+
+    private static ColorBlock SegmentColors(bool selected)
+    {
+        Color normal = selected ? RowSelectedColor : RowBaseColor;
+        var cb = ColorBlock.defaultColorBlock;
+        cb.normalColor = normal;
+        cb.highlightedColor = selected ? RowPressedColor : RowHoverColor;
+        cb.pressedColor = RowPressedColor;
+        cb.selectedColor = normal;
+        cb.disabledColor = RowBaseColor;
+        cb.colorMultiplier = 1f;
+        cb.fadeDuration = 0.06f;
+        return cb;
+    }
+
+    private void RefreshOptionColors()
+    {
+        string selection = Plugin.SelectedPosesConfig.Value ?? string.Empty;
+        foreach (var (key, btn) in optionButtons)
+        {
+            if (btn == null)
+            {
+                continue;
+            }
+
+            bool selected = string.Equals(key, selection, StringComparison.OrdinalIgnoreCase);
+            btn.colors = SegmentColors(selected);
+        }
     }
 
     // --- Dropdown content ----------------------------------------------------
@@ -317,35 +463,12 @@ public class StickerButton : MonoBehaviour
 
         popupBuilt = true;
 
-        var states = PoseCatalog.GetPoseStates();
-        int emotes = 0, idles = 0;
-        foreach (var (_, isIdle) in states)
-        {
-            if (isIdle)
-            {
-                idles++;
-            }
-            else
-            {
-                emotes++;
-            }
-        }
-
-        var options = new List<(string key, string text)>
-        {
-            (KeyAll, $"Todas ({states.Count})"),
-            (KeyEmotes, $"Solo emotes ({emotes})"),
-            (KeyIdles, $"Solo idles ({idles})"),
-        };
-        foreach (var (state, _) in states)
-        {
-            options.Add((state, PoseCatalog.StateSuffix(state)));
-        }
+        var rows = this.rows;
 
         const float itemHeight = 26f;
         const float spacing = 2f;
         const float padding = 3f;
-        float contentHeight = (options.Count * (itemHeight + spacing)) + (padding * 2f);
+        float contentHeight = (rows.Count * (itemHeight + spacing)) + (padding * 2f);
         const float maxHeight = 260f;
 
         ((RectTransform)popup.transform).sizeDelta = new Vector2(0f, Mathf.Min(contentHeight, maxHeight));
@@ -354,8 +477,11 @@ public class StickerButton : MonoBehaviour
         var scroll = popup.AddComponent<ScrollRect>();
 
         var viewportGo = new GameObject("Viewport", typeof(RectTransform));
-        ((RectTransform)viewportGo.transform).SetParent(popup.transform, worldPositionStays: false);
-        UiFactory.Stretch((RectTransform)viewportGo.transform);
+        var viewportRt = (RectTransform)viewportGo.transform;
+        viewportRt.SetParent(popup.transform, worldPositionStays: false);
+        UiFactory.Stretch(viewportRt);
+        viewportRt.offsetMin = new Vector2(0f, 5f);
+        viewportRt.offsetMax = new Vector2(0f, -5f);
         viewportGo.AddComponent<RectMask2D>();
 
         var contentGo = new GameObject("Content", typeof(RectTransform));
@@ -387,66 +513,148 @@ public class StickerButton : MonoBehaviour
         scroll.movementType = ScrollRect.MovementType.Clamped;
         scroll.scrollSensitivity = 26f;
 
-        for (int i = 0; i < options.Count; i++)
-        {
-            string key = options[i].key;
-            string text = options[i].text;
+        // Version segments live inside the right side of the rounded rectangle,
+        // separated by vertical dividers matching the dropdown background.
+        const float segmentWidth = 24f;
+        string selection = Plugin.SelectedPosesConfig.Value ?? string.Empty;
 
-            var itemImg = UiFactory.NewImage(contentRt, $"Option{i}", new Color(0.16f, 0.16f, 0.20f, 1f));
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+
+            var itemImg = UiFactory.NewImage(contentRt, $"Option{i}", Color.white);
+            itemImg.pixelsPerUnitMultiplier = 5f;
             var itemGo = itemImg.gameObject;
             var le = itemGo.AddComponent<LayoutElement>();
             le.preferredHeight = itemHeight;
             le.flexibleWidth = 1f;
 
-            var itemBtn = itemGo.AddComponent<Button>();
-            itemBtn.targetGraphic = itemImg;
+            int versions = row.Versions.Count;
 
-            var itemLabel = UiFactory.NewLabel(
-                itemRtOf(itemImg), text, 13f, Color.white, TextAlignmentOptions.MidlineLeft, font);
-            UiFactory.Stretch(itemLabel.rectTransform);
-            itemLabel.rectTransform.offsetMin = new Vector2(8f, 0f);
-            itemLabel.rectTransform.offsetMax = new Vector2(-8f, 0f);
-
-            string capturedKey = key;
-            string capturedText = text;
-            itemBtn.onClick.AddListener(() => SelectOption(capturedKey, capturedText));
-        }
-
-        static RectTransform itemRtOf(Image img) => img.rectTransform;
-    }
-
-    private static string CaptionFor(string key)
-    {
-        var states = PoseCatalog.GetPoseStates();
-        if (string.IsNullOrWhiteSpace(key) || key == KeyAll)
-        {
-            return $"Todas ({states.Count})";
-        }
-
-        if (key == KeyEmotes || key == KeyIdles)
-        {
-            int n = 0;
-            bool wantIdle = key == KeyIdles;
-            foreach (var (_, isIdle) in states)
+            if (versions == 0)
             {
-                if (isIdle == wantIdle)
+                if (row.Key != null)
                 {
-                    n++;
+                    var itemBtn = itemGo.AddComponent<Button>();
+                    itemBtn.targetGraphic = itemImg;
+                    bool selected = string.Equals(row.Key, selection, StringComparison.OrdinalIgnoreCase);
+                    itemBtn.colors = SegmentColors(selected);
+                    string capturedKey = row.Key;
+                    itemBtn.onClick.AddListener(() => SelectOption(capturedKey, PoseCatalog.CaptionFor(rows, capturedKey)));
+                    optionButtons.Add((capturedKey, itemBtn));
                 }
+                else
+                {
+                    itemImg.color = RowBaseColor;
+                }
+
+                var itemLabel = UiFactory.NewLabel(
+                    itemGo.transform, row.Text, 13f, Color.white, TextAlignmentOptions.MidlineLeft, font);
+                UiFactory.Stretch(itemLabel.rectTransform);
+                itemLabel.rectTransform.offsetMin = new Vector2(10f, 0f);
+                itemLabel.rectTransform.offsetMax = new Vector2(-10f, 0f);
+                itemLabel.textWrappingMode = TextWrappingModes.NoWrap;
+                itemLabel.overflowMode = TextOverflowModes.Ellipsis;
+                continue;
             }
 
-            return wantIdle ? $"Solo idles ({n})" : $"Solo emotes ({n})";
-        }
+            // Segmented rounded pill: the pill image masks all sub-parts so
+            // left and right segments follow the rounded corners seamlessly.
+            itemImg.color = RowBaseColor;
+            var mask = itemGo.AddComponent<Mask>();
+            mask.showMaskGraphic = true;
 
-        foreach (var (state, _) in states)
-        {
-            if (string.Equals(state, key, System.StringComparison.OrdinalIgnoreCase))
+            float segWidth = Mathf.Min(segmentWidth, 112f / versions);
+            float versionsWidth = segWidth * versions;
+
+            // Left segment: pose name (clickable when the row has a base clip).
+            var nameAreaGo = new GameObject("NameArea", typeof(RectTransform));
+            var nameAreaRt = (RectTransform)nameAreaGo.transform;
+            nameAreaRt.SetParent(itemGo.transform, worldPositionStays: false);
+            UiFactory.Stretch(nameAreaRt);
+            nameAreaRt.offsetMax = new Vector2(-versionsWidth, 0f);
+
+            if (row.Key != null)
             {
-                return PoseCatalog.StateSuffix(state);
+                var nameImg = nameAreaGo.AddComponent<Image>();
+                nameImg.sprite = null;
+                nameImg.color = Color.white;
+
+                var nameBtn = nameAreaGo.AddComponent<Button>();
+                nameBtn.targetGraphic = nameImg;
+                bool selected = string.Equals(row.Key, selection, StringComparison.OrdinalIgnoreCase);
+                nameBtn.colors = SegmentColors(selected);
+                string capturedKey = row.Key;
+                nameBtn.onClick.AddListener(() => SelectOption(capturedKey, PoseCatalog.CaptionFor(rows, capturedKey)));
+                optionButtons.Add((capturedKey, nameBtn));
+            }
+
+            var segmentedLabel = UiFactory.NewLabel(
+                nameAreaGo.transform, row.Text, 13f, Color.white, TextAlignmentOptions.MidlineLeft, font);
+            UiFactory.Stretch(segmentedLabel.rectTransform);
+            segmentedLabel.rectTransform.offsetMin = new Vector2(10f, 0f);
+            segmentedLabel.rectTransform.offsetMax = new Vector2(-6f, 0f);
+            segmentedLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            segmentedLabel.overflowMode = TextOverflowModes.Ellipsis;
+
+            // Right segments: version buttons flush with top, bottom and right.
+            var holder = new GameObject("Versions", typeof(RectTransform));
+            var holderRt = (RectTransform)holder.transform;
+            holderRt.SetParent(itemGo.transform, worldPositionStays: false);
+            holderRt.anchorMin = new Vector2(1f, 0f);
+            holderRt.anchorMax = new Vector2(1f, 1f);
+            holderRt.pivot = new Vector2(1f, 0.5f);
+            holderRt.anchoredPosition = Vector2.zero;
+            holderRt.sizeDelta = new Vector2(versionsWidth, 0f);
+
+            var versionsLayout = holder.AddComponent<HorizontalLayoutGroup>();
+            versionsLayout.spacing = 0f;
+            versionsLayout.childAlignment = TextAnchor.MiddleRight;
+            versionsLayout.childControlWidth = false;
+            versionsLayout.childControlHeight = true;
+            versionsLayout.childForceExpandWidth = false;
+            versionsLayout.childForceExpandHeight = true;
+
+            for (int v = 0; v < versions; v++)
+            {
+                var (versionKey, versionLabel, _) = row.Versions[v];
+
+                var vImg = UiFactory.NewImage(holder.transform, "V" + versionLabel, Color.white);
+                vImg.sprite = null;
+                vImg.type = Image.Type.Simple;
+                vImg.rectTransform.sizeDelta = new Vector2(segWidth, itemHeight);
+
+                var vLe = vImg.gameObject.AddComponent<LayoutElement>();
+                vLe.preferredWidth = segWidth;
+                vLe.flexibleHeight = 1f;
+
+                var vBtn = vImg.gameObject.AddComponent<Button>();
+                vBtn.targetGraphic = vImg;
+                bool selected = string.Equals(versionKey, selection, StringComparison.OrdinalIgnoreCase);
+                vBtn.colors = SegmentColors(selected);
+
+                // Vertical divider matching the dropdown background color.
+                var divImg = UiFactory.NewImage(vImg.transform, "Divider", DividerColor);
+                divImg.sprite = null;
+                divImg.type = Image.Type.Simple;
+                divImg.raycastTarget = false;
+                var divRt = divImg.rectTransform;
+                divRt.anchorMin = new Vector2(0f, 0f);
+                divRt.anchorMax = new Vector2(0f, 1f);
+                divRt.pivot = new Vector2(0f, 0.5f);
+                divRt.anchoredPosition = Vector2.zero;
+                divRt.sizeDelta = new Vector2(2f, 0f);
+
+                var vText = UiFactory.NewLabel(
+                    vImg.transform, versionLabel, 11.5f, Color.white, TextAlignmentOptions.Center, font);
+                UiFactory.Stretch(vText.rectTransform);
+                vText.rectTransform.offsetMin = new Vector2(2f, 0f);
+
+                string capturedKey = versionKey;
+                vBtn.onClick.AddListener(() => SelectOption(capturedKey, PoseCatalog.CaptionFor(rows, capturedKey)));
+                optionButtons.Add((capturedKey, vBtn));
             }
         }
-
-        return $"Todas ({states.Count})";
     }
 
     // --- Visibility / status -------------------------------------------------
@@ -460,6 +668,10 @@ public class StickerButton : MonoBehaviour
             if (!open)
             {
                 ClosePopup();
+                if (warning != null)
+                {
+                    warning.SetActive(false);
+                }
             }
             else
             {

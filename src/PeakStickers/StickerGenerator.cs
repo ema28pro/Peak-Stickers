@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using UnityEngine;
 
 namespace PeakStickers;
@@ -68,6 +70,17 @@ internal readonly struct StickerSettings
 /// </summary>
 internal static class StickerGenerator
 {
+    private static string Sanitize(string name)
+    {
+        var sb = new StringBuilder(name.Length);
+        foreach (char c in name)
+        {
+            sb.Append(char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_');
+        }
+
+        return sb.ToString();
+    }
+
     internal static IEnumerator Generate(PassportManager manager, StickerButton button)
     {
         var settings = StickerSettings.FromConfig();
@@ -76,14 +89,6 @@ internal static class StickerGenerator
         {
             Plugin.Log.LogError("Passport preview not found; cannot generate stickers.");
             button.SetStatus("Error: vista previa no encontrada");
-            button.FinishGeneration();
-            yield break;
-        }
-
-        var poses = PoseCatalog.BuildSelected();
-        if (poses.Count == 0)
-        {
-            button.SetStatus("Error: sin poses configuradas");
             button.FinishGeneration();
             yield break;
         }
@@ -117,20 +122,24 @@ internal static class StickerGenerator
                 ImageOps.Downsample(first, settings.SourceSize, settings.Supersample, buffers.Baseline);
             }
 
+            // Resolved here, once the controller the dummy ends up using is
+            // known (Begin may swap it for the character's).
+            var jobs = BuildJobs(session);
+
             ulong lastGoodHash = 0;
             bool hasLastGood = false;
 
-            for (int i = 0; i < poses.Count; i++)
+            for (int i = 0; i < jobs.Count; i++)
             {
                 if (!session.IsAlive)
                 {
                     break;
                 }
 
-                var p = poses[i];
-                button.SetStatus($"Generando {i + 1}/{poses.Count}");
+                var job = jobs[i];
+                button.SetStatus($"Generando {i + 1}/{jobs.Count}");
 
-                session.ApplyPose(p);
+                job.apply();
                 yield return null;
 
                 if (!session.IsAlive)
@@ -143,27 +152,12 @@ internal static class StickerGenerator
 
                 var px = session.Pixels;
                 ulong hash = ImageOps.Hash(px);
-                if (i == 0)
-                {
-                    Plugin.Log.LogDebug(
-                        $"Pose0 '{p.State}': stateMatches={session.StateMatchesCurrent(p.State)}, " +
-                        $"covered={ImageOps.CountCovered(px)}/{px.Length}px, " +
-                        $"sameAsBaseline={hasBaseline && hash == baselineHash}");
-                }
 
                 // A pose that failed to play renders exactly like the default
                 // pose (baseline) or like the previously captured one.
                 if ((hasBaseline && hash == baselineHash) || (hasLastGood && hash == lastGoodHash))
                 {
-                    if (i == 0)
-                    {
-                        Plugin.Log.LogWarning($"Pose '{p.State}' did not apply, skipped.");
-                    }
-                    else
-                    {
-                        Plugin.Log.LogDebug($"Pose '{p.State}' rendered like a previous pose, skipped.");
-                    }
-
+                    Plugin.Log.LogDebug($"Pose '{job.name}' rendered like a previous pose, skipped.");
                     continue;
                 }
 
@@ -199,7 +193,7 @@ internal static class StickerGenerator
                 lastGoodHash = hash;
                 hasLastGood = true;
                 savedCount++;
-                File.WriteAllBytes(Path.Combine(dir, $"{savedCount:00}_{PoseCatalog.StateSuffix(p.State)}.png"), png);
+                File.WriteAllBytes(Path.Combine(dir, $"{savedCount:00}_{Sanitize(job.name)}.png"), png);
             }
 
             // Guarantee at least one output image: if no pose produced a new
@@ -247,6 +241,22 @@ internal static class StickerGenerator
             UnityEngine.Object.DestroyImmediate(outTex);
             button.FinishGeneration();
         }
+    }
+
+    /// <summary>
+    /// Turns the saved selection into capture jobs: name for the file, plus the
+    /// call that poses the dummy.
+    /// </summary>
+    private static List<(string name, Action apply)> BuildJobs(CaptureSession session)
+    {
+        var jobs = new List<(string, Action)>();
+        foreach (var p in PoseCatalog.BuildSelected(session.Controller))
+        {
+            string name = p.IsClip ? p.ClipName! : PoseCatalog.StateSuffix(p.State);
+            jobs.Add((name, () => session.ApplyPose(p)));
+        }
+
+        return jobs;
     }
 
     private static bool TryCreateOutputDirectory(out string dir)

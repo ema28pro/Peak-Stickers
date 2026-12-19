@@ -15,8 +15,27 @@ internal readonly struct PoseInfo
         Time = time;
         IsIdle = isIdle;
         IdleIndex = idleIndex;
+        ClipName = null;
+        ClipOccurrence = 0;
     }
 
+    private PoseInfo(string clipName, int occurrence, float time)
+    {
+        State = clipName;
+        Time = time;
+        IsIdle = false;
+        IdleIndex = 0;
+        ClipName = clipName;
+        ClipOccurrence = occurrence;
+    }
+
+    /// <summary>A pose sampled straight from an animation clip.</summary>
+    internal static PoseInfo FromClip(string clipName, int occurrence, float time)
+    {
+        return new PoseInfo(clipName, occurrence, time);
+    }
+
+    /// <summary>Animator state (or clip name when <see cref="IsClip"/>).</summary>
     internal string State { get; }
 
     internal float Time { get; }
@@ -24,6 +43,50 @@ internal readonly struct PoseInfo
     internal bool IsIdle { get; }
 
     internal int IdleIndex { get; }
+
+    /// <summary>True when the pose is a clip sampled outside the state machine.</summary>
+    internal bool IsClip => ClipName != null;
+
+    /// <summary>Clip to sample, null for state poses.</summary>
+    internal string? ClipName { get; }
+
+    /// <summary>
+    /// Which of the clips sharing <see cref="ClipName"/> to use (0 = first).
+    /// The controller can hold several different animations under one name.
+    /// </summary>
+    internal int ClipOccurrence { get; }
+
+    /// <summary>Config key that selects this pose.</summary>
+    internal string Key => ClipName != null ? ClipKey(ClipName, ClipOccurrence) : State;
+
+    internal static string ClipKey(string clipName, int occurrence)
+    {
+        return $"clip:{clipName}#{occurrence}";
+    }
+}
+
+/// <summary>One line of the pose selector: a name and, on the right, its versions.</summary>
+internal sealed class PoseRow
+{
+    internal PoseRow(string text, string? key)
+    {
+        Text = text;
+        Key = key;
+    }
+
+    internal string Text { get; }
+
+    /// <summary>
+    /// Selection key of the row itself, or null when the row only carries
+    /// version buttons.
+    /// </summary>
+    internal string? Key { get; set; }
+
+    /// <summary>
+    /// The different animations that share this row, as (key, buttonLabel, fullCaption) tuples.
+    /// </summary>
+    internal List<(string key, string label, string caption)> Versions { get; } =
+        new List<(string, string, string)>();
 }
 
 /// <summary>
@@ -74,7 +137,7 @@ internal static class PoseCatalog
             { "Idle3", 0.3f },
             { "Idle4", 0.3f },
             { "Idle5", 0.3f },
-            { "Idle6", 0.3f },
+            { "Idle6", 0.5f },
             { "Idle7", 0.3f },
             { "Idle8", 0.3f },
         };
@@ -115,6 +178,23 @@ internal static class PoseCatalog
 
     private const int IdleCount = 8;
     private const float DefaultSampleTime = 0.5f;
+    private const int MaxVariantsPerRow = 5;
+
+    /// <summary>
+    /// Trailing underscore tokens treated as directional/speed variants of a
+    /// base clip name. The button label is simply their first letter.
+    /// </summary>
+    private static readonly HashSet<string> VariantTokens =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "L", "LFT", "LEFT",
+            "R", "RGT", "RIGHT",
+            "F", "FWD", "FRONT",
+            "B", "BCK", "BACK",
+            "U", "UP",
+            "D", "DWN", "DOWN",
+            "FAST", "SLOW",
+        };
 
     /// <summary>
     /// Raw (state, isIdle) list. Cached because discovering the emote wheel
@@ -142,18 +222,428 @@ internal static class PoseCatalog
         return list;
     }
 
-    /// <summary>Poses to capture, already filtered by the saved selection.</summary>
-    internal static List<PoseInfo> BuildSelected()
+    /// <summary>
+    /// Every animation of the controller, one entry per clip instance.
+    /// <para>
+    /// The controller references the same clip several times, and it also
+    /// holds different animations under one name. Only repeated references to
+    /// the very same clip are collapsed; everything else is offered as a
+    /// version of its name, so any of them can be picked.
+    /// </para>
+    /// </summary>
+    internal static List<(string key, string name, int occurrence)> GetClipEntries(
+        RuntimeAnimatorController? controller)
     {
-        var times = ParseSampleTimes(Plugin.SampleTimesConfig.Value);
-        var list = new List<PoseInfo>();
-        foreach (var (state, isIdle) in GetPoseStates())
+        var entries = new List<(string, string, int)>();
+        if (controller == null)
         {
-            int idleIndex = isIdle ? IdleIndexOf(state) : 0;
-            list.Add(new PoseInfo(state, SampleTime(times, state), isIdle, idleIndex));
+            return entries;
         }
 
-        return FilterBySelection(list);
+        var seen = new HashSet<AnimationClip>();
+        var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach (var clip in controller.animationClips)
+        {
+            if (clip == null || string.IsNullOrEmpty(clip.name))
+            {
+                continue;
+            }
+
+            // Position among every clip with this name: that is what the key
+            // has to resolve to, repeated references included.
+            occurrences.TryGetValue(clip.name, out int occurrence);
+            occurrences[clip.name] = occurrence + 1;
+
+            if (!seen.Add(clip))
+            {
+                continue;
+            }
+
+            entries.Add((PoseInfo.ClipKey(clip.name, occurrence), clip.name, occurrence));
+        }
+
+        return entries;
+    }
+
+    /// <summary>Clip name as shown in the selector: no prefix, no underscores.</summary>
+    private static string DisplayName(string name)
+    {
+        const string prefix = "A_Scout_";
+        string s = name.StartsWith(prefix, StringComparison.Ordinal) ? name.Substring(prefix.Length) : name;
+        return s.Replace('_', ' ');
+    }
+
+    /// <summary>Everything the pose dropdown offers, in display order.</summary>
+    internal static List<PoseRow> GetOptionRows(RuntimeAnimatorController? controller)
+    {
+        var states = GetPoseStates();
+        int emotes = 0, idles = 0;
+        foreach (var (_, isIdle) in states)
+        {
+            if (isIdle)
+            {
+                idles++;
+            }
+            else
+            {
+                emotes++;
+            }
+        }
+
+        var rows = new List<PoseRow>
+        {
+            new PoseRow($"Todas ({states.Count})", StickerButton.KeyAll),
+            new PoseRow($"Solo emotes ({emotes})", StickerButton.KeyEmotes),
+            new PoseRow($"Solo idles ({idles})", StickerButton.KeyIdles),
+        };
+
+        foreach (var (state, _) in states)
+        {
+            rows.Add(new PoseRow(StateSuffix(state), state));
+        }
+
+        var clips = GetClipEntries(controller);
+        if (clips.Count > 0)
+        {
+            int names = CountClipNames(clips);
+            rows.Add(new PoseRow($"Todos los clips ({names})", StickerButton.KeyClips));
+            rows.Add(new PoseRow($"Todo con versiones ({clips.Count})", StickerButton.KeyClipVersions));
+
+            AddClipRows(rows, clips);
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Groups clips by base name (stripping directional/speed suffixes like
+    /// _L, _R, _FWD, _UP) up to <see cref="MaxVariantsPerRow"/> buttons per
+    /// row. When a base clip exists, clicking the row selects it and only the
+    /// variant buttons appear on the right.
+    /// </summary>
+    private static void AddClipRows(
+        List<PoseRow> rows,
+        List<(string key, string name, int occurrence)> clips)
+    {
+        var groupOrder = new List<string>();
+        var groups = new Dictionary<string, List<(string key, string name, string label)>>(StringComparer.Ordinal);
+
+        foreach (var (key, name, _) in clips)
+        {
+            var (baseName, label) = SplitVariant(name);
+            if (!groups.TryGetValue(baseName, out var list))
+            {
+                list = new List<(string, string, string)>();
+                groups[baseName] = list;
+                groupOrder.Add(baseName);
+            }
+
+            list.Add((key, name, label));
+        }
+
+        foreach (var baseName in groupOrder)
+        {
+            var items = groups[baseName];
+
+            // Single clip: keep its full name as a plain row.
+            if (items.Count == 1)
+            {
+                rows.Add(new PoseRow(DisplayName(items[0].name), items[0].key));
+                continue;
+            }
+
+            // Separate base clips (no suffix) from suffixed variants.
+            var baseItems = new List<(string key, string name, string label)>();
+            var variantItems = new List<(string key, string name, string label)>();
+            foreach (var item in items)
+            {
+                if (item.label.Length == 0)
+                {
+                    baseItems.Add(item);
+                }
+                else
+                {
+                    variantItems.Add(item);
+                }
+            }
+
+            // Option A: if there is a single base clip + variants, the row text
+            // selects the base clip and only the variants become buttons.
+            bool rowSelectsBase = baseItems.Count == 1 && variantItems.Count > 0;
+            int buttonCount = rowSelectsBase ? variantItems.Count : items.Count;
+
+            if (buttonCount <= MaxVariantsPerRow)
+            {
+                if (rowSelectsBase)
+                {
+                    var row = new PoseRow(DisplayName(baseName), baseItems[0].key);
+                    AppendVariantButtons(row, variantItems, useLettersOnly: false);
+                    rows.Add(row);
+                }
+                else
+                {
+                    var row = new PoseRow(DisplayName(baseName), null);
+                    bool lettersOnly = variantItems.Count == 0;
+                    AppendVariantButtons(row, items, useLettersOnly: lettersOnly);
+                    rows.Add(row);
+                }
+
+                continue;
+            }
+
+            // Too many variants for one row: fall back to grouping by exact
+            // clip name (still capped at MaxVariantsPerRow buttons per row).
+            AddExactNameRows(rows, items);
+        }
+    }
+
+    private static void AddExactNameRows(
+        List<PoseRow> rows,
+        List<(string key, string name, string label)> items)
+    {
+        var nameOrder = new List<string>();
+        var byName = new Dictionary<string, List<(string key, string name, string label)>>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            if (!byName.TryGetValue(item.name, out var list))
+            {
+                list = new List<(string, string, string)>();
+                byName[item.name] = list;
+                nameOrder.Add(item.name);
+            }
+
+            list.Add(item);
+        }
+
+        foreach (var name in nameOrder)
+        {
+            var list = byName[name];
+            if (list.Count == 1)
+            {
+                rows.Add(new PoseRow(DisplayName(name), list[0].key));
+                continue;
+            }
+
+            for (int offset = 0; offset < list.Count; offset += MaxVariantsPerRow)
+            {
+                int count = Math.Min(MaxVariantsPerRow, list.Count - offset);
+                var row = new PoseRow(DisplayName(name), null);
+                for (int i = 0; i < count; i++)
+                {
+                    string lbl = VersionLabel(offset + i);
+                    row.Versions.Add((list[offset + i].key, lbl, $"{DisplayName(name)} ({lbl})"));
+                }
+
+                rows.Add(row);
+            }
+        }
+    }
+
+    private static void AppendVariantButtons(
+        PoseRow row,
+        List<(string key, string name, string label)> items,
+        bool useLettersOnly)
+    {
+        if (useLettersOnly)
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                string lbl = VersionLabel(i);
+                row.Versions.Add((items[i].key, lbl, $"{DisplayName(items[i].name)} ({lbl})"));
+            }
+
+            return;
+        }
+
+        // Count occurrences of each label and full name so duplicates stay distinguishable.
+        var totals = new Dictionary<string, int>(StringComparer.Ordinal);
+        var nameTotals = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            string lbl = item.label.Length > 0 ? item.label : "A";
+            totals.TryGetValue(lbl, out int c);
+            totals[lbl] = c + 1;
+
+            nameTotals.TryGetValue(item.name, out int nc);
+            nameTotals[item.name] = nc + 1;
+        }
+
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            string lbl = item.label.Length > 0 ? item.label : "A";
+            string finalLabel;
+            if (totals[lbl] > 1)
+            {
+                seen.TryGetValue(lbl, out int n);
+                n++;
+                seen[lbl] = n;
+                finalLabel = $"{lbl}{n}";
+            }
+            else
+            {
+                finalLabel = lbl;
+            }
+
+            string fullName = DisplayName(item.name);
+            string caption = nameTotals[item.name] > 1 ? $"{fullName} ({finalLabel})" : fullName;
+            row.Versions.Add((item.key, finalLabel, caption));
+        }
+    }
+
+    private static (string baseName, string label) SplitVariant(string name)
+    {
+        int idx = name.LastIndexOf('_');
+        if (idx <= 0)
+        {
+            return (name, string.Empty);
+        }
+
+        string head = name.Substring(0, idx);
+        string tail = name.Substring(idx + 1);
+        if (VariantTokens.Contains(tail))
+        {
+            return (head, char.ToUpperInvariant(tail[0]).ToString());
+        }
+
+        return (name, string.Empty);
+    }
+
+    /// <summary>How many different clip names the entries cover.</summary>
+    private static int CountClipNames(List<(string key, string name, int occurrence)> clips)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (_, name, _) in clips)
+        {
+            names.Add(name);
+        }
+
+        return names.Count;
+    }
+
+    /// <summary>A, B, C ... Z, AA, AB, ...</summary>
+    private static string VersionLabel(int index)
+    {
+        var sb = new StringBuilder();
+        int n = index;
+        do
+        {
+            sb.Insert(0, (char)('A' + (n % 26)));
+            n = (n / 26) - 1;
+        }
+        while (n >= 0);
+
+        return sb.ToString();
+    }
+
+    /// <summary>Label for a selection key, falling back to "all".</summary>
+    internal static string CaptionFor(List<PoseRow> rows, string key)
+    {
+        foreach (var row in rows)
+        {
+            if (row.Key != null && string.Equals(row.Key, key, StringComparison.OrdinalIgnoreCase))
+            {
+                return row.Text;
+            }
+
+            foreach (var (versionKey, _, versionCaption) in row.Versions)
+            {
+                if (string.Equals(versionKey, key, StringComparison.Ordinal))
+                {
+                    return versionCaption;
+                }
+            }
+        }
+
+        foreach (var row in rows)
+        {
+            if (row.Key == StickerButton.KeyAll)
+            {
+                return row.Text;
+            }
+        }
+
+        return "Todas";
+    }
+
+    /// <summary>Poses to capture, already filtered by the saved selection.</summary>
+    internal static List<PoseInfo> BuildSelected(RuntimeAnimatorController? controller, bool log = true)
+    {
+        var times = ParseSampleTimes(Plugin.SampleTimesConfig.Value);
+        string sel = Plugin.SelectedPosesConfig.Value ?? string.Empty;
+        bool all = string.IsNullOrWhiteSpace(sel) || sel == StickerButton.KeyAll;
+        bool emotes = sel == StickerButton.KeyEmotes;
+        bool idles = sel == StickerButton.KeyIdles;
+        bool allClips = sel == StickerButton.KeyClips;
+        bool allVersions = sel == StickerButton.KeyClipVersions;
+        bool singleClip = sel.StartsWith("clip:", StringComparison.Ordinal);
+
+        var list = new List<PoseInfo>();
+
+        // State poses: emotes and idle variants, played through the animator.
+        if (!allClips && !allVersions && !singleClip)
+        {
+            foreach (var (state, isIdle) in GetPoseStates())
+            {
+                if (emotes && isIdle)
+                {
+                    continue;
+                }
+
+                if (idles && !isIdle)
+                {
+                    continue;
+                }
+
+                if (!all && !emotes && !idles && !string.Equals(state, sel, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                int idleIndex = isIdle ? IdleIndexOf(state) : 0;
+                list.Add(new PoseInfo(state, SampleTime(times, state), isIdle, idleIndex));
+            }
+        }
+
+        // Clip poses: sampled directly, bypassing the state machine.
+        if (allClips || allVersions || singleClip)
+        {
+            var firstSeen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (key, name, occurrence) in GetClipEntries(controller))
+            {
+                if (singleClip && key != sel)
+                {
+                    continue;
+                }
+
+                // "All clips" takes one sticker per name; "all versions" takes
+                // every animation, including the ones sharing a name.
+                if (allClips && !firstSeen.Add(name))
+                {
+                    continue;
+                }
+
+                list.Add(PoseInfo.FromClip(name, occurrence, SampleTime(times, name)));
+            }
+        }
+
+        if (list.Count == 0)
+        {
+            Plugin.Log.LogWarning($"Selection '{sel}' matched no poses — generating all.");
+            foreach (var (state, isIdle) in GetPoseStates())
+            {
+                int idleIndex = isIdle ? IdleIndexOf(state) : 0;
+                list.Add(new PoseInfo(state, SampleTime(times, state), isIdle, idleIndex));
+            }
+        }
+
+        if (log)
+        {
+            Plugin.Log.LogInfo($"Pose selection '{sel}': generating {list.Count} pose(s).");
+        }
+
+        return list;
     }
 
     internal static string StateSuffix(string state)
@@ -304,41 +794,5 @@ internal static class PoseCatalog
         }
 
         return sb.ToString();
-    }
-
-    /// <summary>
-    /// Restricts the pose list to the selection saved in the config
-    /// (all / emotes / idles / a single pose state).
-    /// </summary>
-    private static List<PoseInfo> FilterBySelection(List<PoseInfo> poses)
-    {
-        string sel = Plugin.SelectedPosesConfig.Value;
-        if (string.IsNullOrWhiteSpace(sel) || sel == StickerButton.KeyAll)
-        {
-            return poses;
-        }
-
-        List<PoseInfo> result;
-        if (sel == StickerButton.KeyEmotes)
-        {
-            result = poses.FindAll(p => !p.IsIdle);
-        }
-        else if (sel == StickerButton.KeyIdles)
-        {
-            result = poses.FindAll(p => p.IsIdle);
-        }
-        else
-        {
-            result = poses.FindAll(p => string.Equals(p.State, sel, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (result.Count == 0)
-        {
-            Plugin.Log.LogWarning($"Selection '{sel}' matched no poses — generating all.");
-            return poses;
-        }
-
-        Plugin.Log.LogInfo($"Pose selection '{sel}': generating {result.Count} pose(s).");
-        return result;
     }
 }
