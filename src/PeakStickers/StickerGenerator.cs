@@ -88,14 +88,14 @@ internal static class StickerGenerator
         if (!session.IsValid)
         {
             Plugin.Log.LogError("Passport preview not found; cannot generate stickers.");
-            button.SetStatus("Error: vista previa no encontrada");
+            button.SetStatus("Error: preview not found");
             button.FinishGeneration();
             yield break;
         }
 
         if (!TryCreateOutputDirectory(out string dir))
         {
-            button.SetStatus("Error: no se pudo crear la carpeta");
+            button.SetStatus("Error: could not create folder");
             button.FinishGeneration();
             yield break;
         }
@@ -137,7 +137,7 @@ internal static class StickerGenerator
                 }
 
                 var job = jobs[i];
-                button.SetStatus($"Generando {i + 1}/{jobs.Count}");
+                button.SetStatus($"Generating {i + 1}/{jobs.Count}");
 
                 job.apply();
                 yield return null;
@@ -217,20 +217,20 @@ internal static class StickerGenerator
                 }
 
                 outTex.SetPixels32(fallback);
-                File.WriteAllBytes(Path.Combine(dir, "00_estatico.png"), outTex.EncodeToPNG());
+                File.WriteAllBytes(Path.Combine(dir, "00_static.png"), outTex.EncodeToPNG());
                 savedCount = 1;
                 Plugin.Log.LogWarning("No pose produced a new image; saved the static character pose as 00_estatico.png.");
             }
 
             if (savedCount > 0)
             {
-                button.SetStatus($"¡Listo! {savedCount} stickers");
+                button.SetStatus($"Done! {savedCount} stickers");
                 Plugin.Log.LogInfo($"Saved {savedCount} stickers to: {dir}");
                 OpenOutputFolder(dir);
             }
             else
             {
-                button.SetStatus("No se generó ningún sticker (revisa el log)");
+                button.SetStatus("No stickers generated (check the log)");
                 Plugin.Log.LogError("No stickers were generated. Check the log above.");
             }
         }
