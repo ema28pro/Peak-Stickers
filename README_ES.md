@@ -8,16 +8,16 @@
 **English** · [Español](https://github.com/ema28pro/Peak-Stickers/blob/main/README_ES.md)
 </div>
 
-[![Varias poses generadas en la carpeta de salida](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/Captura%20de%20pantalla%202026-11-22%20190435.png)](https://github.com/ema28pro/Peak-Stickers/tree/main/img/examples)
+[![Varias poses generadas en la carpeta de salida](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/Captura%20de%20pantalla%202026-11-22%20190435.png)](https://github.com/ema28pro/Peak-Stickers/tree/main/img/examples%201)
 
-| I'm Here | Shrug | Idle 2 | BackFlip |
-| :---: | :---: | :---: | :---: |
-| ![I'm Here](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/01_ImHere.png) | ![Shrug](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/01_Shrug.png) | ![Idle 2](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/02_Idle2.png) | ![BackFlip](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/22_BackFlip.png) |
+| Climb | Shrug | I'm Here | Idle 2 | BackFlip |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Climb](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/examples%202/34_A_Scout_Climb_Rope_Down.png) | ![Shrug](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/01_Shrug.png) | ![I'm Here](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/01_ImHere.png) | ![Idle 2](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/02_Idle2.png) | ![BackFlip](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/22_BackFlip.png) |
 
 
 Genera **stickers PNG de tu personaje de PEAK con su ropa**, en **todas las poses**, con **fondo transparente** y el típico **borde blanco** de sticker.
 
-Puedes ver todas las poses disponibles en la carpeta [`img/examples`](https://github.com/ema28pro/Peak-Stickers/tree/main/img/examples).
+Puedes ver todas las poses disponibles en las carpetas [`img/examples 1`](https://github.com/ema28pro/Peak-Stickers/tree/main/img/examples%201) (emotes e idles) y [`img/examples 2`](https://github.com/ema28pro/Peak-Stickers/tree/main/img/examples%202) (todos los clips).
 
 ## ¿Cómo funciona?
 

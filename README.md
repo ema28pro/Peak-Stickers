@@ -9,16 +9,16 @@
 </div>
 
 
-[![Multiple poses generated in the output folder](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/Captura%20de%20pantalla%202026-11-22%20190435.png)](https://github.com/ema28pro/Peak-Stickers/tree/main/img/examples)
+[![Multiple poses generated in the output folder](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/Captura%20de%20pantalla%202026-11-22%20190435.png)](https://github.com/ema28pro/Peak-Stickers/tree/main/img/examples%201)
 
-| I'm Here | Shrug | Idle 2 | BackFlip |
-| :---: | :---: | :---: | :---: |
-| ![I'm Here](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/01_ImHere.png) | ![Shrug](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/01_Shrug.png) | ![Idle 2](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/02_Idle2.png) | ![BackFlip](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/22_BackFlip.png) |
+| Climb | Shrug | I'm Here | Idle 2 | BackFlip |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Climb](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/examples%202/34_A_Scout_Climb_Rope_Down.png) | ![Shrug](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/01_Shrug.png) | ![I'm Here](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/01_ImHere.png) | ![Idle 2](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/02_Idle2.png) | ![BackFlip](https://raw.githubusercontent.com/ema28pro/Peak-Stickers/main/img/22_BackFlip.png) |
 
 
 Generate **PNG stickers of your PEAK character with their outfit**, in **every pose**, with a **transparent background** and the classic **white sticker border**.
 
-You can see all available poses in the [`img/examples`](https://github.com/ema28pro/Peak-Stickers/tree/main/img/examples) folder.
+You can see all available poses in the [`img/examples 1`](https://github.com/ema28pro/Peak-Stickers/tree/main/img/examples%201) (emotes & idles) and [`img/examples 2`](https://github.com/ema28pro/Peak-Stickers/tree/main/img/examples%202) (all clips) folders.
 
 ## How does it work?
 
