@@ -252,7 +252,7 @@ internal static class StickerGenerator
         var jobs = new List<(string, Action)>();
         foreach (var p in PoseCatalog.BuildSelected(session.Controller))
         {
-            string name = p.IsClip ? p.ClipName! : PoseCatalog.StateSuffix(p.State);
+            string name = p.IsClip ? p.ClipName ?? string.Empty : PoseCatalog.StateSuffix(p.State);
             jobs.Add((name, () => session.ApplyPose(p)));
         }
 
