@@ -352,7 +352,7 @@ public class StickerButton : MonoBehaviour
         ClosePopup();
 
         // Big selections take minutes: ask before starting.
-        int count = PoseCatalog.BuildSelected(ControllerOf(manager), log: false).Count;
+        int count = PoseCatalog.BuildSelected(CaptureSession.ResolveCaptureController(manager.dummy), log: false).Count;
         if (count > SlowThreshold)
         {
             ShowWarning(count);

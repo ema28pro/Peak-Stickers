@@ -513,26 +513,37 @@ internal sealed class CaptureSession : IDisposable
         pixels = new Color32[rtSize * rtSize];
     }
 
-    private void SetupAnimator()
+    /// <summary>
+    /// Resolves the controller that capture will use: the live character's
+    /// controller when available, otherwise the dummy's. Mirrors
+    /// <see cref="SetupAnimator"/>, so the slow-generation threshold and the
+    /// actual jobs are computed against the same controller.
+    /// </summary>
+    internal static RuntimeAnimatorController? ResolveCaptureController(PlayerCustomizationDummy? dummy)
     {
-        // --- Give the dummy the real character controller so every pose state exists
-        RuntimeAnimatorController? charController = null;
+        var origController = dummy != null && dummy.anim != null ? dummy.anim.runtimeAnimatorController : null;
+
         var ch = Character.localCharacter;
         if (ch != null && ch.refs != null)
         {
-            // The controller actually in use by the character is the
-            // authoritative source of pose states (it can be swapped at
-            // runtime, e.g. for head bob settings).
             if (ch.refs.animator != null)
             {
-                charController = ch.refs.animator.runtimeAnimatorController;
+                return ch.refs.animator.runtimeAnimatorController;
             }
 
-            if (charController == null && ch.refs.animations != null)
+            if (ch.refs.animations != null)
             {
-                charController = ch.refs.animations.defaultController;
+                return ch.refs.animations.defaultController;
             }
         }
+
+        return origController;
+    }
+
+    private void SetupAnimator()
+    {
+        // --- Give the dummy the real character controller so every pose state exists
+        var charController = ResolveCaptureController(dummy);
 
         if (charController != null && charController != origController)
         {
