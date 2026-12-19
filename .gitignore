@@ -223,6 +223,7 @@ node_modules/
 # End of https://www.toptal.com/developers/gitignore/api/csharp
 artifacts/**
 Config.Build.user.props
+tools/
 
 # Example: Unity Project for building Asset Bundles
 # /src/UnityProject/*
